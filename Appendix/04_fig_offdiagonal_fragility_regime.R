@@ -19,7 +19,6 @@
 # Packages  --------------------------------------------------------------------
 library(dplyr)
 library(tidyr)
-library(vdemdata)
 library(knitr)
 library(kableExtra)
 library(ggplot2)
@@ -32,24 +31,18 @@ library(ggplot2)
 stopifnot(exists("standardized_data_final"))
 
 # V-Dem indicators -------------------------------------------------------------
-vdem_df <- vdem |>
-  transmute(
-    ISO_CODE_3 = toupper(country_text_id),
-    YEAR       = as.integer(year),
-    v2caviol,      # political violence
-    v2clrspct,     # rigorous & impartial public administration
-    v2xnp_regcorr, # regime corruption
-    v2x_rule       # rule of law
-  ) |>
-  filter(YEAR >= 1970, YEAR <= 2022)
-
-# Join -------------------------------------------------------------------------
+# Taken from the panel (V-Dem v16, the same raw values that enter the index),
+# not from the installed vdemdata package, whose version can differ.
 df_descriptive <- standardized_data_final |>
   mutate(
-    ISO_CODE_3 = toupper(ISO_CODE_3),
-    YEAR       = as.integer(YEAR)
+    ISO_CODE_3    = toupper(ISO_CODE_3),
+    YEAR          = as.integer(YEAR),
+    v2caviol      = VDEM_POLITICAL_VIOLENCE,  # political violence
+    v2clrspct     = VDEM_IMPARTIAL_ADMIN,     # rigorous & impartial public administration
+    v2xnp_regcorr = VDEM_REGIME_CORRUPTION,   # regime corruption
+    v2x_rule      = VDEM_RULE_OF_LAW          # rule of law
   ) |>
-  left_join(vdem_df, by = c("ISO_CODE_3", "YEAR"))
+  filter(YEAR >= 1970, YEAR <= 2022)
 
 # Data preparation -------------------------------------------------------------
 cases_df <- df_descriptive |>
@@ -301,9 +294,10 @@ fig_offdiag <- offdiag_plot_df |>
                     guide = "none") +
   labs(x = "Qualifying country-years (pale = 3-of-4 V-Dem dimensions, solid = 4-of-4 V-Dem dimensions)", 
        y = NULL,
-       title = "Autocratic Yet Non-Fragile and Democratic Yet-Fragile Cases (1791-2022)",
+       title = sprintf("Autocratic Yet Non-Fragile and Democratic Yet Fragile Cases (%d-%d)",
+                       min(cases_df$year), max(cases_df$year)),
        subtitle = "Countries whose regime type and fragility status diverge") +
   theme_bw(base_size = 11) +
   theme(panel.grid.major.y = element_blank())
 
-ggsave("fig_offdiagonal_cases.png", fig_offdiag, width = 8, height = 5)
+ggsave("D:/Users/cedric/Downloads/fe_v16_R/Appendix/v16_outputs_checked/fig_offdiagonal_cases.png", fig_offdiag, width = 8, height = 5)
