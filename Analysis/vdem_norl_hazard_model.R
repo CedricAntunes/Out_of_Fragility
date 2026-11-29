@@ -1,8 +1,9 @@
-# ==============================================================================
-# Hazard model pipeline (NORL v5 stabilized): Koami-consistent first-exit revision
-# Sustained exit from fragility after >= 5 consecutive Fragile years
+# Author: Cedric Antunes (FGV-CEPESP) ------------------------------------------
+# Date: October, 2026 ----------------------------------------------------------
+# Ttitle: Hazard model pipeline (NORL) -----------------------------------------
+# Sustained exit from fragility after >= 5 consecutive Fragile years -----------
 # ------------------------------------------------------------------------------
-# CHANGES vs v1:
+# Parameters:
 #  (1) Predictors lagged on the FULL year-complete panel, before risk-set
 #      subsetting -> fixes calendar-gap misalignment for relapse/re-entry cases.
 #  (2) Pooled year-FE, absorbed two-way FE, random-intercept, and ordinary logits
@@ -24,16 +25,22 @@
 #      percentile rule. The raw K = 5 first-exit universe is asserted to be 39.
 # ==============================================================================
 
+# Required packages ------------------------------------------------------------
+suppressPackageStartupMessages({
+  library(dplyr); library(tidyr); library(stringr); library(tibble)
+  library(knitr); library(kableExtra)
+})
+
 # Settings ---------------------------------------------------------------------
 COUNTRY <- "COUNTRY_NAME"
 YEAR    <- "YEAR"
-INDEX_VAR     <- "NEW_VDEM_NORL_LOADING_FACTOR_1_NORMALIZED"
+INDEX_VAR     <- "VDEM_INDEX_NORL"   # V-Dem v16, pooled PCA without rule of law
 LEGACY_STATUS <- "VDEM_STATUS_NORL_IDEAL"
 STATUS        <- "VDEM_STATUS_NORL_IDEAL_KOAMI"
 
 START_PERCENTILE <- 0.30
 EXIT_PERCENTILE  <- 0.35
-QUANTILE_TYPE     <- 7L  # R type 7 matches pandas quantile(interpolation = "linear")
+QUANTILE_TYPE     <- 7L  # quantile(interpolation = "linear")
 
 NF_LAB   <- "Non Fragile"
 FRAG_LAB <- "Fragile"
@@ -45,8 +52,8 @@ DROP_TOP_LEVERAGE   <- 0.02
 FRAG_HISTORY_YEARS  <- 5L
 ROBUST_K_FOCUS      <- 5L            # horizon shown in the estimator-robustness table
 OUTCOME_TAG         <- "no_rule_of_law"
-CLASSIFIED_EPISODE_UNIVERSE <- 39L
-EXPECTED_FIRST_EXIT_COUNTS <- c(`3` = 42L, `5` = 39L, `7` = 27L)
+CLASSIFIED_EPISODE_UNIVERSE <- 40L
+EXPECTED_FIRST_EXIT_COUNTS <- c(`3` = 45L, `5` = 40L, `7` = 30L)
 OUTPUT_DIR          <- "."
 
 # K = 7 separation adjustment ----------------------------------------------------
@@ -58,8 +65,8 @@ TROOPS_VAR       <- "N_TOTAL_TROOPS"
 
 FINAL_VARS_BASE <- c(
   "N_TOTAL_TROOPS",
-  "BMR_ANY_TRANSITION_RECENT5",
-  #"BOIX_DEMOCRACY",
+  #"BMR_ANY_TRANSITION_RECENT5",
+  "BOIX_DEMOCRACY",   # same specification as Table 4
   "REGIME_DURABILITY_YEARS",
   "LOG_GDP_PER_CAPITA",
   #"LOG_ODA_RECEIVED_PER_CAPITA",
