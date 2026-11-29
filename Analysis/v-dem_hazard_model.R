@@ -1,8 +1,9 @@
-# ==============================================================================
-# Hazard model pipeline (v5 stabilized): Koami-consistent first-exit revision
-# Sustained exit from fragility after >= 5 consecutive Fragile years
+# Author: Cedric Antunes (FGV-CEPESP) ------------------------------------------
+# Date: October, 2026 ----------------------------------------------------------
+# Title: Main hazard model pipeline (Table 4) ----------------------------------
+# Sustained exit from fragility after >= 5 consecutive Fragile years -----------
 # ------------------------------------------------------------------------------
-# CHANGES vs v1:
+# Key parameters:
 #  (1) Predictors lagged on the FULL year-complete panel, before risk-set
 #      subsetting -> fixes calendar-gap misalignment for relapse/re-entry cases.
 #  (2) Pooled year-FE, absorbed two-way FE, random-intercept, and ordinary logits
@@ -22,16 +23,22 @@
 #      percentile rule. The raw K = 5 first-exit universe is asserted to be 36.
 # ==============================================================================
 
+# Required packages ------------------------------------------------------------
+suppressPackageStartupMessages({
+  library(dplyr); library(tidyr); library(stringr); library(tibble)
+  library(knitr); library(kableExtra)
+})
+
 # Settings ---------------------------------------------------------------------
 COUNTRY <- "COUNTRY_NAME"
 YEAR    <- "YEAR"
-INDEX_VAR     <- "NEW_VDEM_LOADING_FACTOR_1_NORMALIZED.y"
+INDEX_VAR     <- "VDEM_INDEX"   # V-Dem v16, pooled PCA
 LEGACY_STATUS <- "VDEM_STATUS_IDEAL"
 STATUS        <- "VDEM_STATUS_IDEAL_KOAMI"
 
 START_PERCENTILE <- 0.30
 EXIT_PERCENTILE  <- 0.35
-QUANTILE_TYPE     <- 7L  # R type 7 matches pandas quantile(interpolation = "linear")
+QUANTILE_TYPE     <- 7L  # quantile(interpolation = "linear")
 
 NF_LAB   <- "Non Fragile"
 FRAG_LAB <- "Fragile"
@@ -41,46 +48,45 @@ K_GRID              <- c(3L, 5L, 7L)
 LAG_YEARS           <- 1L
 DROP_TOP_LEVERAGE   <- 0.02
 FRAG_HISTORY_YEARS  <- 5L
-ROBUST_K_FOCUS      <- 5L            # horizon shown in the estimator-robustness table
+ROBUST_K_FOCUS      <- 5L           
 OUTCOME_TAG         <- "full_index"
-CLASSIFIED_EPISODE_UNIVERSE <- 36L
-EXPECTED_FIRST_EXIT_COUNTS <- c(`3` = 42L, `5` = 36L, `7` = 28L)
+CLASSIFIED_EPISODE_UNIVERSE <- 35L
+EXPECTED_FIRST_EXIT_COUNTS <- c(`3` = 40L, `5` = 35L, `7` = 29L)
 EXPECTED_K5_FIRST_EXITS <- c(
-  "Angola" = 2018L,
-  "Argentina" = 1983L,
-  "Armenia" = 2018L,
+  "Angola" = 2018L, 
+  "Argentina" = 1983L, 
+  "Armenia" = 2018L, 
   "Bolivia" = 1985L,
-  "Bosnia and Herzegovina" = 2000L,
-  "Brazil" = 1988L,
+  "Bosnia and Herzegovina" = 2000L, 
+  "Brazil" = 1988L, 
   "China" = 1977L,
-  "Colombia" = 1992L,
-  "Dominican Republic" = 1997L,
+  "Colombia" = 1997L, 
+  "Dominican Republic" = 1997L, 
   "Ecuador" = 1979L,
-  "El Salvador" = 2009L,
-  "Ethiopia" = 1991L,
-  "Gabon" = 1990L,
-  "Gambia, The" = 2017L,
+  "El Salvador" = 2006L, 
+  "Ethiopia" = 1991L, 
+  "Gabon" = 1990L, 
   "Georgia" = 2004L,
-  "Ghana" = 2000L,
-  "Indonesia" = 2003L,
+  "Ghana" = 2000L, 
+  "Indonesia" = 2003L, 
   "Iran, Islamic Rep." = 1990L,
-  "Kenya" = 2009L,
-  "Kyrgyz Republic" = 2011L,
-  "Madagascar" = 1993L,
+  "Kenya" = 2009L, 
+  "Kyrgyz Republic" = 2011L, 
   "Mauritania" = 1992L,
-  "Mexico" = 1994L,
-  "Myanmar" = 2015L,
+  "Mexico" = 1994L, 
+  "Morocco" = 1993L, 
+  "Myanmar" = 2015L, 
   "Nepal" = 2007L,
-  "Nicaragua" = 1990L,
-  "Panama" = 1990L,
-  "Paraguay" = 2008L,
+  "Nicaragua" = 1990L, 
+  "Panama" = 1990L, 
+  "Paraguay" = 2008L, 
   "Peru" = 2001L,
-  "Philippines" = 1987L,
-  "Serbia" = 2000L,
-  "Sierra Leone" = 2007L,
-  "Sri Lanka" = 2015L,
-  "Thailand" = 1995L,
-  "Tunisia" = 2011L,
+  "Philippines" = 1987L, 
+  "Serbia" = 2001L, 
+  "Sierra Leone" = 2018L,
+  "Sri Lanka" = 2015L, 
+  "Thailand" = 1994L, 
+  "Tunisia" = 2011L, 
   "Uganda" = 1986L
 )
 OUTPUT_DIR          <- "."
@@ -934,9 +940,9 @@ for (K in K_GRID) {
       print(missing_k5)
       cat("[Reconciliation failure] Unexpected K=5 first exits:\n")
       print(extra_k5)
-      stop("The K = 5 first-exit set does not match the 36-case Koami table.")
+      stop("The K = 5 first-exit set does not match the 35-case v16 table.")
     }
-    cat("[Reconciliation] Exact country-year match to all 36 Koami K=5 cases: YES\n")
+    cat("[Reconciliation] Exact country-year match to all 35 v16 K=5 cases: YES\n")
   }
   if (evt_first_raw == 0L || evt_first_raw == nrow(haz_raw)) {
     EVENT_SUMMARY <- bind_rows(EVENT_SUMMARY, tibble(
