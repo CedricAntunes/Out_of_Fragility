@@ -202,15 +202,23 @@ war_panel <- tidyr::expand_grid(
     WAR_3PLUS = as.integer(WAR_RUN_YEARS >= 3L),
     WAR_5PLUS = as.integer(WAR_RUN_YEARS >= 5L),
     WAR_RECENT3 = any_war_recent(WAR, 3L),
-    WAR_RECENT5 = any_war_recent(WAR, 5L)
+    WAR_RECENT5 = any_war_recent(WAR, 5L),
+    WAR_RECENT10 = any_war_recent(WAR, 10L),
+    # Not at war in t, and war in at least one of the preceding k years (t-k..t-1).
+    # After the hazard pipeline's one-year lag: not at war in t-1, peace for 1..k years.
+    POST_WAR_3  = as.integer(WAR == 0L & dplyr::lag(WAR_RECENT3,  default = 0L) == 1L),
+    POST_WAR_5  = as.integer(WAR == 0L & dplyr::lag(WAR_RECENT5,  default = 0L) == 1L),
+    POST_WAR_10 = as.integer(WAR == 0L & dplyr::lag(WAR_RECENT10, default = 0L) == 1L)
   ) |>
   ungroup() |>
   # Trim AFTER computing all indicators so 1970 has history back through 1965.
   filter(YEAR >= WAR_OUTPUT_START) |>
-  select(ISO_CODE_3, YEAR, WAR, WAR_3PLUS, WAR_5PLUS, WAR_RECENT3, WAR_RECENT5) |>
+  select(ISO_CODE_3, YEAR, WAR, WAR_3PLUS, WAR_5PLUS, WAR_RECENT3, WAR_RECENT5,
+         POST_WAR_3, POST_WAR_5, POST_WAR_10) |>
   identity() |>
   arrange(ISO_CODE_3, YEAR)
-war_variables <- c("WAR", "WAR_3PLUS", "WAR_5PLUS", "WAR_RECENT3", "WAR_RECENT5")
+war_variables <- c("WAR", "WAR_3PLUS", "WAR_5PLUS", 
+  "WAR_RECENT3", "WAR_RECENT5", "POST_WAR_3", "POST_WAR_5", "POST_WAR_10")
 stopifnot(
   identical(names(war_panel), c("ISO_CODE_3", "YEAR", war_variables)),
   anyDuplicated(war_panel[c("ISO_CODE_3", "YEAR")]) == 0L,
@@ -219,7 +227,10 @@ stopifnot(
   all(war_panel$WAR_5PLUS <= war_panel$WAR_3PLUS),
   all(war_panel$WAR_3PLUS <= war_panel$WAR),
   all(war_panel$WAR_RECENT3 <= war_panel$WAR_RECENT5),
-  all(war_panel$WAR <= war_panel$WAR_RECENT3)
+  all(war_panel$WAR <= war_panel$WAR_RECENT3),
+  all(war_panel$WAR + war_panel$POST_WAR_5 <= 1L),
+  all(war_panel$POST_WAR_3 <= war_panel$POST_WAR_5),
+  all(war_panel$POST_WAR_5 <= war_panel$POST_WAR_10)
 )
 
 save_intermediate(war_panel, "ucdp_war")
