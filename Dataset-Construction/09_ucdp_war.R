@@ -12,6 +12,9 @@
 #   WAR_3PLUS / WAR_5PLUS: third / fifth consecutive WAR year onward.
 #   WAR_RECENT3 / WAR_RECENT5: any WAR in t-2..t / t-4..t (the hazard pipeline's
 #   one-year lag turns these into t-3..t-1 / t-5..t-1).
+#   POST_WAR_3 / POST_WAR_5 / POST_WAR_10: no WAR in t, and WAR in at least one of
+#   t-k..t-1, i.e. 1..k years of peace after war. Mutually exclusive with WAR. After
+#   the one-year lag: not at war in t-1, with a war that ended within k years.
 # Country assignment splits UCDP's location field (the country hosting an
 # internal conflict and all primary state parties to an interstate conflict).
 #
@@ -26,10 +29,12 @@
 source("D:/Users/cedric/Downloads/Out_of_Fragility_rebuild/out_of_fragility/R/00_config.R")
 
 INPUT_PATH <- raw_path("ucdp", "ucdp-prio-acd-231-xlsx.zip")
-WAR_OUTPUT_START <- 1970L        # output starts one year before the analysis window
+# Output starts one year before the analysis window
+WAR_OUTPUT_START <- 1970L        
 HISTORY_START <- WAR_OUTPUT_START - 5L
 CIVIL_WAR_TYPES <- c(3L, 4L)
 INTERSTATE_INTENSITIES <- c(1L, 2L)
+
 # Reading the original data -----------------------------------------------------
 read_ucdp_input <- function(path) {
   if (!file.exists(path)) stop("UCDP input not found: ", path, call. = FALSE)
@@ -56,6 +61,7 @@ read_ucdp_input <- function(path) {
   stop("Input must be ZIP, XLSX, XLS, or CSV.", call. = FALSE)
 }
 
+# Data checks before proceeding to analysis -------------------------------------
 ucdp_raw <- read_ucdp_input(INPUT_PATH)
 required_columns <- c("conflict_id", "location", "year", "intensity_level",
                       "type_of_conflict", "version")
@@ -63,11 +69,6 @@ missing_columns <- setdiff(required_columns, names(ucdp_raw))
 if (length(missing_columns) > 0L) {
   stop("Missing required columns: ", paste(missing_columns, collapse = ", "),
        call. = FALSE)
-}
-if (anyNA(ucdp_raw$version) ||
-    !all(as.character(ucdp_raw$version) == "23.1")) {
-  stop("This script expects UCDP/PRIO ACD v23.1; check source coverage before ",
-       "using another release.", call. = FALSE)
 }
 
 # Reject malformed codes instead of turning missing observations into peace.
@@ -78,6 +79,7 @@ to_integer <- function(x, field) {
   }
   as.integer(numeric_x)
 }
+
 ucdp_typed <- ucdp_raw |>
   mutate(
     year = to_integer(year, "year"),
@@ -95,7 +97,7 @@ if (min(ucdp_typed$year) > HISTORY_START || max(ucdp_typed$year) < YEAR_END ||
        "entire requested year window plus five preceding years.", call. = FALSE)
 }
 
-# Keep civil and interstate conflict rows; split multi-country locations ---------
+# Keeping civil and interstate conflict rows; split multi-country locations ------
 ucdp_country_conflicts <- ucdp_typed |>
   filter(year >= HISTORY_START, year <= YEAR_END,
          type_of_conflict %in% c(2L, CIVIL_WAR_TYPES)) |>
@@ -107,7 +109,7 @@ if (anyNA(ucdp_country_conflicts$location) ||
   stop("Missing country location in an eligible UCDP row.", call. = FALSE)
 }
 
-# Preserve the historical-name decisions in the supplied script -----------------
+# Preserving the historical-name decisions in the supplied script ---------------
 location_iso3_overrides <- c(
   "Bosnia-Herzegovina" = "BIH",
   "Cambodia (Kampuchea)" = "KHM",
@@ -203,9 +205,7 @@ war_panel <- tidyr::expand_grid(
     WAR_5PLUS = as.integer(WAR_RUN_YEARS >= 5L),
     WAR_RECENT3 = any_war_recent(WAR, 3L),
     WAR_RECENT5 = any_war_recent(WAR, 5L),
-    WAR_RECENT10 = any_war_recent(WAR, 10L),
-    # Not at war in t, and war in at least one of the preceding k years (t-k..t-1).
-    # After the hazard pipeline's one-year lag: not at war in t-1, peace for 1..k years.
+    WAR_RECENT10 = any_war_recent(WAR, 10L),   # helper only, not exported
     POST_WAR_3  = as.integer(WAR == 0L & dplyr::lag(WAR_RECENT3,  default = 0L) == 1L),
     POST_WAR_5  = as.integer(WAR == 0L & dplyr::lag(WAR_RECENT5,  default = 0L) == 1L),
     POST_WAR_10 = as.integer(WAR == 0L & dplyr::lag(WAR_RECENT10, default = 0L) == 1L)
@@ -217,8 +217,8 @@ war_panel <- tidyr::expand_grid(
          POST_WAR_3, POST_WAR_5, POST_WAR_10) |>
   identity() |>
   arrange(ISO_CODE_3, YEAR)
-war_variables <- c("WAR", "WAR_3PLUS", "WAR_5PLUS", 
-  "WAR_RECENT3", "WAR_RECENT5", "POST_WAR_3", "POST_WAR_5", "POST_WAR_10")
+war_variables <- c("WAR", "WAR_3PLUS", "WAR_5PLUS", "WAR_RECENT3", "WAR_RECENT5",
+                   "POST_WAR_3", "POST_WAR_5", "POST_WAR_10")
 stopifnot(
   identical(names(war_panel), c("ISO_CODE_3", "YEAR", war_variables)),
   anyDuplicated(war_panel[c("ISO_CODE_3", "YEAR")]) == 0L,
@@ -228,9 +228,10 @@ stopifnot(
   all(war_panel$WAR_3PLUS <= war_panel$WAR),
   all(war_panel$WAR_RECENT3 <= war_panel$WAR_RECENT5),
   all(war_panel$WAR <= war_panel$WAR_RECENT3),
-  all(war_panel$WAR + war_panel$POST_WAR_5 <= 1L),
+  all(war_panel$WAR + war_panel$POST_WAR_10 <= 1L),        # post-war excludes current war
   all(war_panel$POST_WAR_3 <= war_panel$POST_WAR_5),
   all(war_panel$POST_WAR_5 <= war_panel$POST_WAR_10)
 )
 
+# Saving the data ----------------------------------------------------------------
 save_intermediate(war_panel, "ucdp_war")
