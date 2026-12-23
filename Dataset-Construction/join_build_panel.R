@@ -3,9 +3,8 @@
 # Author: Cedric Antunes (FGV-CEPESP) ------------------------------------------
 # Date: October, 2026 ----------------------------------------------------------
 # ------------------------------------------------------------------------------
-# Joins every module onto the universe (01) and keeps exactly the variables in
-# codebook.R, in that order. Values are in raw units: nothing is standardized
-# here.
+# Joins every module onto the universe and keeps the variables in codebook.R
+# Values are in raw units; no transformations here.
 #
 # Missing-value rules at merge time:
 #   * UCDP modules list only countries that ever had a conflict; universe
@@ -18,15 +17,17 @@
 #          data/final/codebook.csv
 # ==============================================================================
 
-# Helpers
+# Helpers ----------------------------------------------------------------------
 source("D:/Users/cedric/Downloads/Out_of_Fragility_rebuild/out_of_fragility/R/00_config.R")
 source("D:/Users/cedric/Downloads/Out_of_Fragility_rebuild/out_of_fragility/R/codebook.R")
 
 universe <- read_intermediate("universe")
 by_keys <- c("ISO_CODE_3", "YEAR")
 
+# Filling with zero when not in the raw dataset (countries with no conflict)
 zero_fill <- function(df, vars) mutate(df, across(all_of(vars), ~ coalesce(as.integer(.x), 0L)))
 
+# Raw data
 panel <- universe |>
   left_join(read_intermediate("vdem_index"),         by = by_keys) |>
   left_join(read_intermediate("wgi_index"),          by = by_keys) |>
@@ -46,10 +47,12 @@ panel <- universe |>
   left_join(read_intermediate("ccp"),                by = by_keys)
 
 ucdp_zero <- c("WAR", "WAR_3PLUS", "WAR_5PLUS", "WAR_RECENT3", "WAR_RECENT5",
+               "POST_WAR_3", "POST_WAR_5", "POST_WAR_10",
                "WAR_SHORT", "WAR_CHRONIC", "CONFLICT_ACTIVE", "CONFLICT_INTENSITY_YEAR",
                "CONFLICT_EPISODE_END_RECENT3", "POST_CONFLICT_5",
                grep("^UCDP_.*_RECENT3$", codebook$variable, value = TRUE),
                "N_TOTAL_TROOPS")
+
 panel <- zero_fill(panel, ucdp_zero)
 
 missing_cols <- setdiff(codebook$variable, names(panel))
@@ -62,10 +65,12 @@ standardized_data_final <- panel |>
 assert_unique_keys(standardized_data_final, label = "standardized_data_final")
 stopifnot(nrow(standardized_data_final) == nrow(universe))
 
+# Saving the data --------------------------------------------------------------
 saveRDS(standardized_data_final, file.path(FINAL_DIR, "standardized_data_final.rds"))
 write_csv(standardized_data_final, file.path(FINAL_DIR, "standardized_data_final.csv"), na = "")
 write_csv(codebook, file.path(FINAL_DIR, "codebook.csv"))
 
+# Sanity check ------------------------------------------------------------------
 message(sprintf("standardized_data_final: %d country-years, %d countries, %d variables",
                 nrow(standardized_data_final), n_distinct(standardized_data_final$ISO_CODE_3),
                 ncol(standardized_data_final)))
